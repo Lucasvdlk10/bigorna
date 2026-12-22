@@ -1,6 +1,6 @@
 # Extensão de navegador do Bigorna
 
-> Documento de conceito e arquitetura. Estado: **proposta documentada, ainda não implementada**.
+> Documento de conceito e arquitetura. Estado em 22/12/2026: **extensão v0.2.0 entregue com leitura local da aba ativada** (ativação por aba, selo de acesso, resumo/inspeção local, histórico e privacidade), **ainda sem login, sem sinal para o Supabase e sem conexão com a VPS/daemon Rust**. Login + sinal de ativação são a próxima fase (ver seção 6.1).
 > Objetivo: permitir que o Bigorna enxergue e opere uma aba do navegador do usuário, com consentimento explícito, para depuração, leitura de DOM, testes e automação assistida.
 
 ## 1. Conceito
@@ -132,11 +132,24 @@ Regras inegociáveis, derivadas do PRD e do jeito que o Lucas trabalha:
 
 ## 6. Fases de implementação
 
+### 6.1. Expectativa registrada pelo Lucas (22/12/2026) — login e sinal antes da VPS
+
+Ao instalar a v0.2.0, o Lucas registrou que **esperava já encontrar a opção de login na extensão**, reaproveitando a mesma conta que ele já tem no site do Bigorna (Supabase Auth), junto do botão/caixinha de ativar. Na visão dele, essa parte **não precisa esperar a VPS nem o sistema em Rust ficarem prontos**:
+
+1. **Login na extensão** com a conta do site (mesmo e-mail/senha do front-end, via Supabase Auth; a extensão guarda só o JWT de sessão, nunca a senha — ver seção 2.4).
+2. **Botão de ativar manda um sinal para o Supabase**: ao ativar/desativar numa aba, a extensão grava esse estado (ex.: tabela `extension_presence`/`extension_signals` com `user_id`, aba/URL, `active`, timestamp), protegido por RLS para cada usuário só ver os próprios sinais.
+3. **Por ora o sinal fica "nulo/vazio" do lado do consumo**: ninguém lê esse sinal ainda, e tudo bem — ele só registra presença/ativação. A leitura local da v0.2.0 continua funcionando como está.
+4. **Quando a VPS e o daemon em Rust finalizarem**, o daemon passa a **consumir esse sinal**: sabe qual usuário está com a extensão ativa, em qual aba, e aí sim libera a visualização/interação com as páginas (WebSocket + CDP, seções 2.2–2.3), validando o JWT do mesmo usuário.
+
+Ou seja: **login + sinal primeiro, consumo pelo Rust depois**. Isso desacopla a extensão do cronograma da VPS, valida o fluxo de conta de ponta a ponta cedo e deixa o terreno pronto para o daemon só "ligar a chave" quando existir. Esta é a **próxima fase da extensão**, antes da depuração completa da Fase 1.
+
+Critério de pronto dessa fase: instalar a extensão, logar com a conta do site, ativar numa aba e ver o sinal de ativação gravado no Supabase (e removido/atualizado ao desativar ou fechar a aba), sem nenhum dado de página trafegando ainda.
+
 ### Fase 0 — Protótipo local (sem loja)
 
-- Extensão MV3 mínima: popup com login (Supabase), caixinha "Ativar nesta aba", badge e indicador visual.
-- Content script lê o DOM da aba ativada e devolve um snapshot enxuto (título, URL, texto principal, elementos interativos).
-- WebSocket para um daemon de teste (pode ser local) com JWT validado.
+- Extensão MV3 mínima: popup com caixinha "Ativar nesta aba", badge e indicador visual. **Entregue na v0.2.0 (22/12/2026)**, ainda sem login — login + sinal no Supabase entram na fase da seção 6.1.
+- Content script lê o DOM da aba ativada e devolve um snapshot enxuto (título, URL, texto principal, elementos interativos). **Entregue na v0.2.0, leitura 100% local.**
+- WebSocket para um daemon de teste (pode ser local) com JWT validado. **Pendente**: depende da VPS/daemon Rust; até lá vale o sinal gravado no Supabase (seção 6.1).
 - **Critério de pronto**: ativar numa aba, pedir "o que tem nesta página?" na conversa e receber o resumo; desativar e confirmar que nada mais é lido.
 
 ### Fase 1 — Depuração de verdade
